@@ -1,0 +1,14 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Flutter: Launch app (Chrome)",
+      "request": "launch",
+      "type": "dart",
+      "program": "${workspaceFolder}/lib/main.dart",
+      "deviceId": "chrome",
+      "toolArgs": ["--web-port=8080"],
+      "preLaunchTask": "Flutter: pub get"
+    }
+  ]
+}

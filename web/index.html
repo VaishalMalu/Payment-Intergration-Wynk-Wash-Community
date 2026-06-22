@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="description" content="WynkWash Community">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="wynk_community">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+  <link rel="icon" type="image/png" href="favicon.png"/>
+  <title>wynk_community</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
+  <script>
+    window.wynkOpenRazorpay = function (optionsJson, onSuccess, onFailure) {
+      try {
+        var options = JSON.parse(optionsJson);
+        options.handler = function (response) {
+          onSuccess(JSON.stringify(response));
+        };
+        options.modal = options.modal || {};
+        var existingDismiss = options.modal.ondismiss;
+        options.modal.ondismiss = function () {
+          if (existingDismiss) existingDismiss();
+          onFailure(JSON.stringify({ code: 2, message: 'Payment cancelled' }));
+        };
+        var rzp = new Razorpay(options);
+        rzp.on('payment.failed', function (response) {
+          var err = response.error || {};
+          onFailure(JSON.stringify({
+            code: err.code || 0,
+            message: err.description || err.reason || 'Payment failed'
+          }));
+        });
+        rzp.open();
+      } catch (e) {
+        onFailure(JSON.stringify({ code: 0, message: e.message || 'Could not open Razorpay' }));
+      }
+    };
+  </script>
+</head>
+<body>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

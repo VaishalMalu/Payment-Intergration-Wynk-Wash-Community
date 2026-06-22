@@ -1,0 +1,9 @@
+{
+  "task.allowAutomaticTasks": "on",
+  "terminal.integrated.defaultProfile.windows": "PowerShell",
+  "dart.flutterRunAdditionalArgs": ["-d", "chrome", "--web-port=8080"],
+  "dart.env": {
+    "FLUTTER_SUPPRESS_ANALYTICS": "true",
+    "CI": "true"
+  }
+}
