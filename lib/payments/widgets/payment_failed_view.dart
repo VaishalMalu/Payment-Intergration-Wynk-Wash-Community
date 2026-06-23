@@ -5,12 +5,14 @@ class PaymentFailedView extends StatelessWidget {
   final String message;
   final VoidCallback onRetry;
   final VoidCallback onCancel;
+  final VoidCallback? onContactSupport;
 
   const PaymentFailedView({
     super.key,
     required this.message,
     required this.onRetry,
     required this.onCancel,
+    this.onContactSupport,
   });
 
   @override
@@ -35,6 +37,12 @@ class PaymentFailedView extends StatelessWidget {
                   child: const Text('Retry Payment', style: TextStyle(fontWeight: FontWeight.w700))),
             ),
             const SizedBox(height: 12),
+            if (onContactSupport != null)
+              TextButton.icon(
+                onPressed: onContactSupport,
+                icon: const Icon(Icons.support_agent_outlined),
+                label: const Text('Contact Support'),
+              ),
             TextButton(onPressed: onCancel, child: const Text('Cancel')),
           ],
         ),

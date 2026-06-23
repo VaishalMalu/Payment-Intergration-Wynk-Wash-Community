@@ -13,6 +13,7 @@ import 'onboarding/onboarding_flow.dart';
 import 'services/service_list_page.dart';
 import 'settings/notification_preferences_page.dart';
 import 'payments/screens/payment_history_screen.dart';
+import 'support/contact_support_page.dart';
 import 'subscription/plan_selection_page.dart';
 import 'subscription/slot_selection_page.dart';
 import 'subscription/day_selection_page.dart';
@@ -43,6 +44,10 @@ class WynkCommunityApp extends StatelessWidget {
         '/subscription/days': (_) => const _DaySelectionWrapper(),
         '/subscription/upgrade': (_) => const _UpgradeWrapper(),
         '/payments/history': (_) => const PaymentHistoryScreen(),
+        '/support': (ctx) {
+          final initialMessage = ModalRoute.of(ctx)?.settings.arguments as String?;
+          return ContactSupportPage(initialMessage: initialMessage);
+        },
         '/services': (_) => const ServiceListPage(),
         '/settings/notifications': (_) => const NotificationPreferencesPage(),
         '/view-dashboard': (_) => const _ViewDashboardWrapper(),

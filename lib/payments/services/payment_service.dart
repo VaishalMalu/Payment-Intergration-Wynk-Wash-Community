@@ -54,7 +54,15 @@ class PaymentService {
             );
             onVerified(result);
           } catch (e) {
-            onFailure(e.toString());
+            final recovered = await _recoverVerifiedPayment(
+              payment: payment,
+              vehicleId: vehicleId,
+            );
+            if (recovered != null) {
+              onVerified(recovered);
+            } else {
+              onFailure(_formatError(e));
+            }
           }
         },
         onFailure: (message, {code}) {
@@ -71,7 +79,43 @@ class PaymentService {
         },
       );
     } catch (e) {
-      onFailure(e.toString());
+      onFailure(_formatError(e));
     }
+  }
+
+  String _formatError(Object e) {
+    if (e is PaymentRepositoryException) return e.message;
+    return e.toString().replaceFirst('PaymentRepositoryException: ', '');
+  }
+
+  Future<PaymentVerifyResult?> _recoverVerifiedPayment({
+    required VerifyPaymentModel payment,
+    String? vehicleId,
+  }) async {
+    try {
+      final status = await _repository.fetchSubscriptionStatus(vehicleId: vehicleId);
+      if (status['has_active'] != true) return null;
+      final active = status['active_subscription'] as Map<String, dynamic>?;
+      if (active == null) return null;
+
+      final orderId =
+          active['provider_order_id'] as String? ?? active['payment_order_id'] as String?;
+      final paymentId =
+          active['provider_payment_id'] as String? ?? active['payment_id'] as String?;
+      final paymentStatus = active['payment_status'] as String? ?? '';
+
+      final orderMatch = orderId == payment.orderId;
+      final paymentMatch = paymentId == payment.paymentId;
+      final verified = paymentStatus == 'captured' || paymentStatus == 'authorized';
+
+      if ((orderMatch || paymentMatch) && verified) {
+        return PaymentVerifyResult(
+          success: true,
+          duplicate: true,
+          subscription: active,
+        );
+      }
+    } catch (_) {}
+    return null;
   }
 }

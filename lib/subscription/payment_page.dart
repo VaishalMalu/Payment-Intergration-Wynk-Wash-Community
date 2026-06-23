@@ -136,6 +136,12 @@ class _PaymentPageState extends State<PaymentPage> {
             _started = true;
           },
           onCancel: () => Navigator.pop(context),
+          onContactSupport: () => Navigator.pushNamed(
+            context,
+            '/support',
+            arguments:
+                'Payment issue: ${state.errorMessage ?? "verification failed"}',
+          ),
         ),
       );
     }

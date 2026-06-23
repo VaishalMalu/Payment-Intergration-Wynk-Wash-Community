@@ -116,9 +116,54 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: 'Amount mismatch' }, 400);
     }
 
+    const finishVerified = async (
+      subscription: Record<string, unknown>,
+      duplicate = false,
+      extended = false,
+      washDaysGenerated = 0,
+      txUpdated?: Record<string, unknown>,
+    ) => jsonResponse({
+      success: true,
+      duplicate,
+      extended,
+      subscription,
+      payment_transaction: txUpdated ?? pendingTx,
+      wash_days_generated: washDaysGenerated,
+    });
+
+    if (pendingTx.subscription_id) {
+      const { data: linkedSub } = await supabase
+        .from('community_subscriptions')
+        .select('*')
+        .eq('id', pendingTx.subscription_id as string)
+        .maybeSingle();
+      if (linkedSub) {
+        return finishVerified(linkedSub, true);
+      }
+    }
+
+    const { data: orderSub } = await supabase
+      .from('community_subscriptions')
+      .select('*')
+      .eq('provider_order_id', razorpay_order_id)
+      .maybeSingle();
+    if (orderSub) {
+      await supabase
+        .from('payment_transactions')
+        .update({
+          subscription_id: orderSub.id,
+          provider_payment_id: razorpay_payment_id,
+          provider_signature: razorpay_signature,
+          status: paymentStatus === 'captured' ? 'captured' : 'authorized',
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', pendingTx.id);
+      return finishVerified(orderSub, true);
+    }
+
     const meta = (pendingTx.metadata ?? {}) as Record<string, unknown>;
     const resolvedPlanType = (meta.plan_type as string) ?? plan_type;
-    const resolvedDuration = (meta.duration_months as number) ?? duration_months;
+    const resolvedDuration = Number(meta.duration_months ?? duration_months);
     const resolvedVehicleId = (meta.vehicle_id as string | null) ?? vehicle_id ?? null;
     const apartmentId = meta.apartment_id as string;
 
@@ -138,7 +183,11 @@ Deno.serve(async (req) => {
     }
 
     const { data: activeSubs } = await activeQuery;
-    const activeSub = activeSubs?.[0] ?? null;
+    let activeSub = activeSubs?.[0] ?? null;
+    if (activeSub?.provider_order_id === razorpay_order_id ||
+        activeSub?.provider_payment_id === razorpay_payment_id) {
+      activeSub = null;
+    }
 
     let subscription;
     let washDaysGenerated = 0;
@@ -153,7 +202,7 @@ Deno.serve(async (req) => {
         .from('community_subscriptions')
         .update({
           end_date: formatDate(newEnd),
-          duration_months: (activeSub.duration_months as number ?? 0) + resolvedDuration,
+          duration_months: resolvedDuration,
           total_washes: (activeSub.total_washes as number) + extensionWashDays.length,
           amount_paid: (activeSub.amount_paid as number ?? 0) + paymentAmount,
           price_paid: ((activeSub.price_paid as number ?? 0) + paymentAmount / 100),
@@ -182,8 +231,12 @@ Deno.serve(async (req) => {
         .single();
       if (updErr) throw updErr;
       subscription = updated;
-      await insertWashDays(supabase, activeSub.id as string, extensionWashDays);
-      washDaysGenerated = extensionWashDays.length;
+      try {
+        await insertWashDays(supabase, activeSub.id as string, extensionWashDays);
+        washDaysGenerated = extensionWashDays.length;
+      } catch (washErr) {
+        console.error('wash_days_extension_failed', washErr);
+      }
     } else {
       const startDate = computeStartDate(resolvedPlanType);
       const endDate = addMonths(startDate, resolvedDuration);
@@ -222,10 +275,30 @@ Deno.serve(async (req) => {
         })
         .select()
         .single();
-      if (createErr) throw createErr;
-      subscription = created;
-      await insertWashDays(supabase, created.id as string, washDays);
-      washDaysGenerated = washDays.length;
+      if (createErr) {
+        if (createErr.code === '23505') {
+          const { data: dupSub } = await supabase
+            .from('community_subscriptions')
+            .select('*')
+            .eq('provider_order_id', razorpay_order_id)
+            .maybeSingle();
+          if (dupSub) {
+            subscription = dupSub;
+          } else {
+            throw createErr;
+          }
+        } else {
+          throw createErr;
+        }
+      } else {
+        subscription = created;
+        try {
+          await insertWashDays(supabase, created!.id as string, washDays);
+          washDaysGenerated = washDays.length;
+        } catch (washErr) {
+          console.error('wash_days_create_failed', washErr);
+        }
+      }
     }
 
     const { data: txUpdated, error: txUpdErr } = await supabase
@@ -265,7 +338,7 @@ Deno.serve(async (req) => {
       extended: !!activeSub,
     });
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'Unknown error';
+    console.error('Edge Function Crash:', e); const message = e instanceof Error ? e.message : (e as any).message || JSON.stringify(e) || 'Unknown error';
     const status = message === 'Unauthorized' ? 401 : 500;
     return jsonResponse({ error: message }, status);
   }

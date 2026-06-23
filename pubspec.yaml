@@ -24,6 +24,7 @@ dependencies:
   share_plus: ^10.1.4
   path_provider: ^2.1.5
   razorpay_flutter: ^1.4.5
+  url_launcher: ^6.3.1
   # Firebase / FCM — uncomment when google-services.json is added
   # firebase_core: ^3.0.0
   # firebase_messaging: ^15.0.0

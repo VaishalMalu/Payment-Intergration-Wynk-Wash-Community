@@ -87,9 +87,10 @@ class PaymentRepository {
     }
 
     if (res.statusCode != 200) {
-      throw PaymentRepositoryException(
-        data['error'] as String? ?? 'Payment verification failed',
-      );
+      final msg = data['error'] as String? ??
+          data['message'] as String? ??
+          'Payment verification failed (${res.statusCode})';
+      throw PaymentRepositoryException(msg);
     }
     return PaymentVerifyResult.fromJson(data);
   }

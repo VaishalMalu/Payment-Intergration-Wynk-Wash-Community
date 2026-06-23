@@ -24,6 +24,14 @@ export function formatDate(d: Date): string {
   return d.toISOString().split('T')[0];
 }
 
+const DAY_NAMES = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+export function dayOfWeekFromIsoDate(isoDate: string): string {
+  const parts = isoDate.split('-').map(Number);
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return DAY_NAMES[d.getDay()] ?? 'monday';
+}
+
 export function buildWashDays(start: Date, end: Date, intervalDays: number): string[] {
   const days: string[] = [];
   const cur = new Date(start);
@@ -35,19 +43,58 @@ export function buildWashDays(start: Date, end: Date, intervalDays: number): str
 }
 
 export async function insertWashDays(
-  supabase: { from: (t: string) => { insert: (rows: unknown) => Promise<{ error: { message: string } | null }> } },
+  supabase: {
+    rpc: (
+      fn: string,
+      args: Record<string, unknown>,
+    ) => Promise<{ error: { message: string } | null }>;
+    from: (t: string) => {
+      upsert: (
+        rows: unknown,
+        opts?: { onConflict?: string; ignoreDuplicates?: boolean },
+      ) => Promise<{ error: { message: string } | null }>;
+    };
+  },
   subscriptionId: string,
   washDays: string[],
 ): Promise<void> {
+  if (washDays.length === 0) return;
+
+  const intervalDays =
+    washDays.length >= 2
+      ? Math.max(
+        1,
+        Math.round(
+          (new Date(washDays[1]).getTime() - new Date(washDays[0]).getTime()) /
+            86_400_000,
+        ),
+      )
+      : 2;
+
+  const endExclusive = new Date(washDays[washDays.length - 1]);
+  endExclusive.setDate(endExclusive.getDate() + intervalDays);
+
+  const { error: rpcErr } = await supabase.rpc('generate_subscription_wash_days', {
+    p_subscription_id: subscriptionId,
+    p_start_date: washDays[0],
+    p_end_date: formatDate(endExclusive),
+    p_interval_days: intervalDays,
+  });
+  if (!rpcErr) return;
+
   const rows = washDays.map((d) => ({
     subscription_id: subscriptionId,
     wash_date: d,
+    day_of_week: dayOfWeekFromIsoDate(d),
     status: 'scheduled',
   }));
 
   for (let i = 0; i < rows.length; i += 50) {
     const batch = rows.slice(i, i + 50);
-    const { error } = await supabase.from('subscription_wash_days').insert(batch);
+    const { error } = await supabase.from('subscription_wash_days').upsert(batch, {
+      onConflict: 'subscription_id,wash_date',
+      ignoreDuplicates: true,
+    });
     if (error) throw new Error(error.message);
   }
 }

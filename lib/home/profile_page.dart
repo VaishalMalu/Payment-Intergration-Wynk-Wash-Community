@@ -443,6 +443,27 @@ class _ResidentProfilePageState extends State<ResidentProfilePage> {
                         SizedBox(
                           width: double.infinity,
                           height: 52,
+                          child: ElevatedButton.icon(
+                            onPressed: () =>
+                                Navigator.pushNamed(context, '/support'),
+                            icon: const Icon(Icons.support_agent_outlined),
+                            label: const Text(
+                              'Contact Support',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: AppTheme.primary,
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          height: 52,
                           child: OutlinedButton.icon(
                             onPressed: _logout,
                             icon: const Icon(
